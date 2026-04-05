@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>宝宝吃饭倒计时</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-yellow: #F5E6C8;
+            --bg-light: #FFF8E7;
+            --rabbit-white: #FFFFFF;
+            --rabbit-gray: #E8E8E8;
+            --carrot-orange: #FF8C42;
+            --carrot-dark: #E86A33;
+            --carrot-green: #7CB342;
+            --wood-brown: #D4A574;
+            --text-dark: #5A4A3A;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(180deg, var(--bg-yellow) 0%, var(--bg-light) 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        /* 视频区域 */
+        .video-section {
+            width: calc(100% - 24px);
+            max-width: 600px;
+            aspect-ratio: 1/1;
+            background: #b0b0b0;
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            margin: 12px auto 16px auto;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+
+        .video-player {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* --- 新的控制栏布局 --- */
+        .control-bar-container {
+            display: flex;
+            justify-content: space-between; /* 关键：左右分布 */
+            align-items: center;
+            max-width: 600px;
+            margin: 0 auto 12px auto;
+            padding: 0 12px;
+            width: 100%;
+        }
+
+        .time-selector-wrapper {
+            display: flex;
+            gap: 8px;
+        }
+
+        .video-buttons-wrapper {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* 按钮通用样式调整 */
+        .time-tag, .net-video-btn, .local-video-btn {
+            height: 32px;
+            border: none;
+            border-radius: 16px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            padding: 0 12px;
+        }
+
+        .time-tag {
+            background: var(--rabbit-gray);
+            color: var(--text-dark);
+            min-width: 55px;
+        }
+
+        .time-tag.active {
+            background: var(--carrot-orange);
+            color: white;
+        }
+
+        .net-video-btn { background: var(--carrot-orange); color: white; }
+        .local-video-btn { background: var(--wood-brown); color: white; }
+
+        .time-tag:active, .net-video-btn:active, .local-video-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* 视频链接输入框 */
+        .video-input-row {
+            max-width: 600px;
+            margin: 0 auto 16px auto;
+            padding: 0 12px;
+            display: none;
+            width: 100%;
+        }
+
+        .video-input-row.show { display: block; }
+        .video-input-row.hidden { opacity: 0; pointer-events: none; }
+
+        .video-url-input {
+            width: 100%;
+            height: 36px;
+            border: none;
+            border-radius: 8px;
+            padding: 0 12px;
+            font-size: 14px;
+            background: #E0D5C0;
+            color: var(--text-dark);
+        }
+
+        /* 倒计时与胡萝卜 */
+        .timer-section {
+            background: transparent;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .time-display {
+            font-size: 56px;
+            font-weight: bold;
+            color: var(--carrot-orange);
+            margin-bottom: 20px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .carrots-container {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .carrot {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .carrot-leaves {
+            width: 20px;
+            height: 12px;
+            position: relative;
+        }
+
+        .carrot-leaf {
+            position: absolute;
+            width: 5px;
+            height: 12px;
+            background: var(--carrot-green);
+            border-radius: 3px 3px 0 0;
+        }
+        .carrot-leaf:nth-child(1) { left: 2px; transform: rotate(-15deg); }
+        .carrot-leaf:nth-child(2) { left: 7px; }
+        .carrot-leaf:nth-child(3) { right: 2px; transform: rotate(15deg); }
+
+        .carrot-body {
+            width: 26px;
+            height: 55px;
+            background: linear-gradient(180deg, var(--carrot-orange) 0%, var(--carrot-dark) 100%);
+            border-radius: 50% 50% 50% 50% / 20% 20% 80% 80%;
+        }
+
+        .carrot.completed .carrot-body { background: #D4C4B0; }
+        .carrot.completed .carrot-leaf { background: #B8C6A8; }
+        .carrot.active .carrot-body {
+            box-shadow: 0 0 0 3px var(--carrot-orange);
+            animation: bounce 1s ease infinite;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        /* 消息泡泡 */
+        .message-area {
+            max-width: 600px;
+            margin: 0 auto 20px auto;
+            min-height: 50px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .message-bubble {
+            background: #FFF3D0;
+            border: 2px solid var(--carrot-orange);
+            border-radius: 20px;
+            padding: 10px 20px;
+            color: var(--text-dark);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        /* 控制按钮 */
+        .controls {
+            display: flex;
+            gap: 24px;
+            justify-content: center;
+        }
+
+        .btn {
+            width: 80px;
+            height: 80px;
+            border: none;
+            border-radius: 50%;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .btn-start { background: var(--carrot-orange); color: white; }
+        .btn-pause { background: #DEB887; color: var(--text-dark); }
+        .btn-reset { background: var(--wood-brown); color: white; }
+
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+        .message-bubble.hide { animation: fadeOut 0.5s forwards; }
+    </style>
+</head>
+<body>
+
+    <div class="video-section">
+        <video class="video-player" id="videoPlayer" playsinline loop>
+            <source src="兔兔吃饭_loop_v7.mp4" type="video/mp4" id="videoSource">
+        </video>
+    </div>
+
+    <div class="control-bar-container">
+        <div class="time-selector-wrapper">
+            <button class="time-tag" onclick="setTimer(20)">20分</button>
+            <button class="time-tag" onclick="setTimer(25)">25分</button>
+            <button class="time-tag active" id="tag30" onclick="setTimer(30)">30分</button>
+        </div>
+
+        <div class="video-buttons-wrapper">
+            <button class="net-video-btn" onclick="toggleVideoInput()">网络视频</button>
+            <button class="local-video-btn" onclick="selectLocalVideo()">本地视频</button>
+        </div>
+    </div>
+
+    <div class="video-input-row" id="videoInputRow">
+        <input type="text" class="video-url-input" id="videoUrlInput" placeholder="粘贴视频链接..." onchange="loadNetVideo()">
+    </div>
+    <input type="file" id="localVideoInput" accept="video/*" style="display:none" onchange="loadLocalVideo(event)">
+
+    <div class="timer-section">
+        <div class="time-display" id="timeDisplay">30:00</div>
+        <div class="carrots-container" id="carrotsContainer">
+            <script>
+                for(let i=0; i<10; i++) {
+                    document.write(`
+                        <div class="carrot" id="carrot-${i}">
+                            <div class="carrot-leaves"><div class="carrot-leaf"></div><div class="carrot-leaf"></div><div class="carrot-leaf"></div></div>
+                            <div class="carrot-body"></div>
+                        </div>
+                    `);
+                }
+            </script>
+        </div>
+    </div>
+
+    <div class="message-area" id="messageArea"></div>
+
+    <div class="controls">
+        <button class="btn btn-start" id="startBtn" onclick="startTimer()">开始</button>
+        <button class="btn btn-pause" id="pauseBtn" onclick="pauseTimer()" style="display:none;">暂停</button>
+        <button class="btn btn-reset" onclick="resetTimer()">重置</button>
+    </div>
+
+    <script>
+        let TOTAL_SECONDS = 1800;
+        let remainingSeconds = 1800;
+        let timerInterval = null;
+        let isRunning = false;
+        let lastCompleted = 0;
+
+        const videoPlayer = document.getElementById('videoPlayer');
+        const videoSource = document.getElementById('videoSource');
+        const messageArea = document.getElementById('messageArea');
+
+        function setTimer(minutes) {
+            if (isRunning) return;
+            TOTAL_SECONDS = minutes * 60;
+            remainingSeconds = TOTAL_SECONDS;
+            document.querySelectorAll('.time-tag').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            const m = Math.floor(remainingSeconds / 60);
+            const s = remainingSeconds % 60;
+            document.getElementById('timeDisplay').textContent = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+            
+            const elapsed = TOTAL_SECONDS - remainingSeconds;
+            const secPerCarrot = TOTAL_SECONDS / 10;
+            let currentCompleted = 0;
+
+            for(let i=0; i<10; i++) {
+                const el = document.getElementById(`carrot-${i}`);
+                el.classList.remove('active', 'completed');
+                if (elapsed >= (i+1) * secPerCarrot) {
+                    el.classList.add('completed');
+                    currentCompleted++;
+                } else if (elapsed >= i * secPerCarrot) {
+                    el.classList.add('active');
+                }
+            }
+
+            if (currentCompleted > lastCompleted) {
+                showMessage("宝宝加油，又吃完一个胡萝卜啦！");
+                lastCompleted = currentCompleted;
+            }
+        }
+
+        function showMessage(text) {
+            messageArea.innerHTML = `<div class="message-bubble">${text}</div>`;
+            if ('speechSynthesis' in window) {
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'zh-CN';
+                speechSynthesis.speak(u);
+            }
+            setTimeout(() => {
+                const b = messageArea.querySelector('.message-bubble');
+                if(b) b.classList.add('hide');
+            }, 5000);
+        }
+
+        function startTimer() {
+            if (isRunning) return;
+            isRunning = true;
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('pauseBtn').style.display = 'block';
+            document.getElementById('videoInputRow').classList.add('hidden');
+            videoPlayer.play().catch(()=>{});
+            timerInterval = setInterval(() => {
+                if (remainingSeconds > 0) {
+                    remainingSeconds--;
+                    updateDisplay();
+                } else {
+                    pauseTimer();
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            document.getElementById('startBtn').style.display = 'block';
+            document.getElementById('pauseBtn').style.display = 'none';
+            videoPlayer.pause();
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            remainingSeconds = TOTAL_SECONDS;
+            lastCompleted = 0;
+            updateDisplay();
+            document.getElementById('videoInputRow').classList.remove('hidden');
+        }
+
+        function toggleVideoInput() { if(!isRunning) document.getElementById('videoInputRow').classList.toggle('show'); }
+        function loadNetVideo() { 
+            const url = document.getElementById('videoUrlInput').value;
+            if(url) { videoSource.src = url; videoPlayer.load(); }
+        }
+        function selectLocalVideo() { if(!isRunning) document.getElementById('localVideoInput').click(); }
+        function loadLocalVideo(e) {
+            const file = e.target.files[0];
+            if(file) { videoSource.src = URL.createObjectURL(file); videoPlayer.load(); }
+        }
+    </script>
+</body>
+</html>
